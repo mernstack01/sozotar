@@ -12,7 +12,7 @@
     font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-  button:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
   #corner { position: fixed; top: 12px; right: 14px; display: flex; gap: 6px; z-index: 3; }
   #corner button { height: 36px; padding: 0 12px; border-radius: 8px; color: var(--dim); font-size: 14px; }
   #corner button:hover { color: var(--ink); background: #ffffff14; }
@@ -35,8 +35,9 @@
   .pick button:hover { color: var(--ink); }
   .pick button[aria-pressed=true] { background: #ffffff1f; color: var(--ink); }
   .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
-  .acts button { padding: 13px 22px; border-radius: 10px; font-weight: 650; background: #ffffff17; }
-  .acts button:hover { background: #ffffff2b; }
+  .acts a { color: inherit; text-decoration: none; }
+  .acts button, .acts a { padding: 13px 22px; border-radius: 10px; font-weight: 650; background: #ffffff17; }
+  .acts button:hover, .acts a:hover { background: #ffffff2b; }
   .acts .main { background: var(--lime); color: #15180a; }
   .acts .main:hover { background: #e4ff85; }
   .keys { margin: 22px 0 0; color: var(--dim); font-size: 14px; line-height: 2; }
@@ -62,7 +63,7 @@
         <button data-lang="en">English</button><button data-lang="uz">O'zbekcha</button>
       </div></div>
     <div class="row"><span>Rekord</span><b id="best">0</b></div>
-    <div class="acts"><button class="main" id="btnStart">Boshlash</button></div>
+    <div class="acts"><button class="main" id="btnStart">Boshlash</button><a href="lab.html">Ovoz laboratoriyasi</a></div>
     <p class="keys"><kbd>Enter</kbd> bomba &nbsp; <kbd>Backspace</kbd> nishonni qo'yib yuborish &nbsp; <kbd>Esc</kbd> pauza</p>
   </div>
 </section>
@@ -186,6 +187,7 @@ const audio = {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     this.apply();
+    loadSounds();
     if (this.ctx.state === 'suspended') this.ctx.resume();
   },
   apply() { if (this.out) this.out.gain.value = saved.sound ? .45 : 0; },
@@ -233,6 +235,22 @@ const audio = {
     if (n % 4 === 2) this.tone('sine', root * [6, 7.13, 8, 9][(this.step >> 2) & 3], root * 6, .5, .035, .03);
   }
 };
+
+/* Sounds made in lab.html replace the built-in ones */
+const builtIn = {};
+for (const k of ['shot', 'lock', 'wrong', 'boom', 'bomb', 'dead']) builtIn[k] = audio[k];
+function loadSounds() {
+  let own = {};
+  try { own = JSON.parse(localStorage.getItem('sozotar.sounds')) || {}; } catch { /* none saved */ }
+  for (const k in builtIn) {
+    const s = own[k];
+    const ok = s && ['sine', 'triangle', 'square', 'sawtooth', 'noise'].includes(s.type) &&
+      s.f0 >= 30 && s.f0 <= 4000 && s.f1 >= 30 && s.f1 <= 4000 && s.dur >= .03 && s.dur <= 2 && s.vol > 0 && s.vol <= 1;
+    audio[k] = !ok ? builtIn[k] : s.type === 'noise'
+      ? () => audio.hiss(s.f0, s.f1, s.dur, s.vol)
+      : () => audio.tone(s.type, s.f0, s.f1, s.dur, s.vol);
+  }
+}
 
 /* ---------- Canvas and layout ---------- */
 const cv = $('c'), cx = cv.getContext('2d');
@@ -679,7 +697,7 @@ addEventListener('keydown', e => {
   }
   if (e.repeat) { if (e.key === 'Enter') e.preventDefault(); return; }
   if (G.state === 'pause' && e.key === 'Escape') return resumeGame();
-  if (e.key !== 'Enter' || (e.target.closest && e.target.closest('button'))) return;
+  if (e.key !== 'Enter' || (e.target.closest && e.target.closest('button, a'))) return;
   e.preventDefault();
   if (G.state === 'menu') startGame();
   else if (G.state === 'pause') resumeGame();
@@ -697,7 +715,7 @@ $('langs').onclick = e => { const l = e.target.dataset.lang; if (l) { saved.lang
 const paintSound = () => { $('btnSound').textContent = saved.sound ? 'Ovoz: yoniq' : "Ovoz: o'chiq"; };
 $('btnSound').onclick = e => { saved.sound = !saved.sound; persist(); paintSound(); audio.apply(); e.currentTarget.blur(); };
 
-if (location.hash === '#debug') window.game = { G, ship, update, draw, spawn, WORDS };
+if (location.hash === '#debug') window.game = { audio, G, ship, update, draw, spawn, WORDS };
 reset(); resize(); paintSound(); show('menu');
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 })();

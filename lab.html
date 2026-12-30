@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ovoz laboratoriyasi – So'zotar</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink:#eef0ff; --dim:#a5a1c7; --lime:#d6ff4b; --coral:#ff8a94; --line:#ffffff1c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--ink); background: #110e26;
+    font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 56px; }
+  a { color: var(--lime); }
+  h1 { margin: 18px 0 6px; font-size: clamp(34px, 7vw, 54px); line-height: 1.02; letter-spacing: -.035em; font-weight: 780; }
+  h2 { margin: 0 0 10px; font-size: 19px; font-weight: 680; }
+  p { margin: 0; color: #c9c6e2; max-width: 62ch; text-wrap: pretty; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; border-radius: 10px; padding: 10px 16px; background: #ffffff17; }
+  button:hover { background: #ffffff2b; }
+  button[aria-pressed=true] { background: var(--ink); color: #15122b; font-weight: 640; }
+  button.main { background: var(--lime); color: #15180a; font-weight: 680; padding: 14px 28px; font-size: 18px; }
+  button.main:hover { background: #e4ff85; }
+  :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+  .set { display: flex; flex-wrap: wrap; gap: 8px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 44px; margin-top: 28px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .part { margin-bottom: 26px; }
+  .slide { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .slide output { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .slide input { grid-column: 1 / -1; width: 100%; height: 26px; accent-color: var(--lime); cursor: pointer; }
+  canvas { display: block; width: 100%; height: 150px; background: #0a0819; border-radius: 10px; }
+  .note { color: var(--dim); font-size: 14px; margin-top: 8px; }
+  pre { margin: 0; padding: 14px 16px; background: #0a0819; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 15px/1.5 "Cascadia Mono", Consolas, monospace; color: var(--lime); }
+  #status { min-height: 24px; margin-top: 10px; color: var(--lime); }
+  .grid + h2 { margin-top: 36px; }
+  ol { margin: 0; padding-left: 22px; color: #c9c6e2; max-width: 66ch; }
+  li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <a href="index.html">← O'yinga qaytish</a>
+  <h1>Ovoz laboratoriyasi</h1>
+  <p>O'yindagi ovozlarni kompyuter shu yerdagi sonlardan yasaydi. Surgichni suring, eshiting, yoqqanini o'yinga qo'ying.</p>
+
+  <div class="grid">
+    <div>
+      <div class="part"><h2>Qaysi ovoz</h2><div class="set" id="slots"></div></div>
+      <div class="part"><h2>To'lqin shakli</h2><div class="set" id="types"></div><p class="note" id="about"></p></div>
+      <div class="part" id="slides"></div>
+      <button class="main" id="play">Eshitish</button>
+    </div>
+    <div>
+      <div class="part"><h2>To'lqin: birinchi 20 millisekund</h2><canvas id="wave" role="img" aria-label="To'lqin grafigi"></canvas>
+        <p class="note">To'lqinlar zich bo'lsa, ovoz ingichka. Siyrak bo'lsa, yo'g'on.</p></div>
+      <div class="part"><h2 id="curveTitle"></h2><canvas id="curve" role="img" aria-label="Chastota grafigi"></canvas>
+        <p class="note">Chiziq pastga tushsa "piu", yuqoriga chiqsa "vuup" eshitiladi.</p></div>
+      <div class="part"><h2>Kodda shunday yoziladi</h2><pre id="code"></pre></div>
+      <div class="set"><button id="use">O'yinga qo'yish</button><button id="undo">Asliga qaytarish</button></div>
+      <p id="status" role="status"></p>
+    </div>
+  </div>
+
+  <h2>Topshiriqlar</h2>
+  <ol>
+    <li>O'q ovozida boshlanish va tugash chastotasini almashtiring. Nima o'zgardi?</li>
+    <li>Faqat to'lqin shaklini almashtirib, to'rttasini solishtiring. Qaysi biri eski o'yinlarga o'xshaydi?</li>
+    <li>Ikkala chastotani 440 Hz, davomiylikni 1 soniya qiling. Bu "lya" notasi. 880 Hz qilsangiz-chi?</li>
+    <li>Shovqindan foydalanib shamol yoki to'lqin ovozini yasang.</li>
+  </ol>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'sozotar.sounds'; // the game reads the same key
+const SLOTS = {
+  shot:  ["O'q",          { type: 'triangle', f0: 1240, f1: 310, dur: .09, vol: .28 }],
+  lock:  ['Nishon',       { type: 'sine',     f0: 880,  f1: 1320, dur: .07, vol: .16 }],
+  wrong: ['Xato harf',    { type: 'square',   f0: 130,  f1: 85,  dur: .13, vol: .14 }],
+  boom:  ['Portlash',     { type: 'noise',    f0: 2600, f1: 90,  dur: .34, vol: .5 }],
+  bomb:  ['Bomba',        { type: 'sawtooth', f0: 70,   f1: 900, dur: .55, vol: .2 }],
+  dead:  ['Kema urilishi', { type: 'noise',   f0: 3500, f1: 50,  dur: 1.6, vol: .9 }]
+};
+const TYPES = {
+  sine:     ['Sinus', "Eng yumshoq va toza ovoz, hushtakka o'xshaydi."],
+  triangle: ['Uchburchak', 'Yumshoq, lekin sinusdan yorqinroq.'],
+  square:   ['Kvadrat', "Eski o'yin pristavkalaridagi ovoz."],
+  sawtooth: ['Arra', "O'tkir va g'ijirlagan ovoz."],
+  noise:    ['Shovqin', "Tasodifiy sonlar. Chastota bu yerda filtrni bildiradi: undan baland tovushlar o'tmaydi."]
+};
+// log: equal slider steps sound like equal pitch steps
+const SLIDES = [
+  ['f0', 'Boshlanish chastotasi', 30, 4000, v => Math.round(v) + ' Hz'],
+  ['f1', 'Tugash chastotasi', 30, 4000, v => Math.round(v) + ' Hz'],
+  ['dur', 'Davomiyligi', .03, 2, v => v.toFixed(2) + ' s'],
+  ['vol', 'Balandligi', .02, 1, v => Math.round(v * 100) + '%']
+];
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { store = {}; }
+const valid = s => s && TYPES[s.type] && SLIDES.every(([k, , lo, hi]) => s[k] >= lo && s[k] <= hi);
+const load = k => ({ ...(valid(store[k]) ? store[k] : SLOTS[k][1]) });
+let slot = 'shot', s = load(slot), playedAt = -1e9;
+
+/* ---------- Sound: same recipe as the game ---------- */
+let ctx, out, noise, current;
+function play() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    out = ctx.createGain(); out.gain.value = .45;
+    out.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  if (current) try { current.stop(); } catch { /* already over */ }
+  const t = ctx.currentTime, g = ctx.createGain();
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(s.vol, t + .003);
+  g.gain.exponentialRampToValueAtTime(.0001, t + s.dur);
+  g.connect(out);
+  let src, freq;
+  if (s.type === 'noise') {
+    src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; freq = f.frequency;
+    src.connect(f).connect(g);
+  } else {
+    src = ctx.createOscillator(); src.type = s.type; freq = src.frequency;
+    src.connect(g);
+  }
+  freq.setValueAtTime(s.f0, t);
+  freq.exponentialRampToValueAtTime(s.f1, t + s.dur);
+  src.start(t); src.stop(t + s.dur + .02);
+  current = src;
+  playedAt = performance.now();
+  requestAnimationFrame(tick);
+}
+function tick() { drawCurve(); if (performance.now() - playedAt < s.dur * 1000) requestAnimationFrame(tick); }
+
+/* ---------- Pictures ---------- */
+function board(id) {
+  const c = $(id), r = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
+  c.width = w * r; c.height = h * r;
+  const x = c.getContext('2d'); x.scale(r, r); x.lineJoin = 'round';
+  return [x, w, h];
+}
+const SHAPE = {
+  sine: p => Math.sin(p * Math.PI * 2),
+  triangle: p => 1 - 4 * Math.abs(((p + .25) % 1) - .5),
+  square: p => p % 1 < .5 ? 1 : -1,
+  sawtooth: p => 2 * ((p + .5) % 1) - 1
+};
+const still = Array.from({ length: 400 }, () => Math.random() * 2 - 1);
+function drawWave() {
+  const [x, w, h] = board('wave'), n = w * 4, amp = h * .38 * (.25 + .75 * s.vol);
+  x.strokeStyle = '#ffffff26'; x.beginPath(); x.moveTo(0, h / 2); x.lineTo(w, h / 2); x.stroke();
+  x.strokeStyle = '#d6ff4b'; x.lineWidth = 2; x.beginPath();
+  if (s.type === 'noise') still.forEach((v, i) => x.lineTo(i / 399 * w, h / 2 - v * amp));
+  else for (let i = 0; i <= n; i++) x.lineTo(i / n * w, h / 2 - SHAPE[s.type](i / n * .02 * s.f0) * amp);
+  x.stroke();
+}
+function drawCurve() {
+  const [x, w, h] = board('curve');
+  const lo = Math.log(30), hi = Math.log(4000), y = f => h - 14 - (Math.log(f) - lo) / (hi - lo) * (h - 28);
+  x.font = '12px "Segoe UI", sans-serif'; x.textBaseline = 'middle';
+  for (const f of [100, 440, 1000]) {
+    x.strokeStyle = '#ffffff1c'; x.beginPath(); x.moveTo(58, y(f)); x.lineTo(w, y(f)); x.stroke();
+    x.fillStyle = '#a5a1c7'; x.fillText(f + ' Hz', 8, y(f));
+  }
+  const L = 58, R = w - 12;
+  x.strokeStyle = '#ff8a94'; x.lineWidth = 3; x.beginPath(); x.moveTo(L, y(s.f0)); x.lineTo(R, y(s.f1)); x.stroke();
+  const p = (performance.now() - playedAt) / 1000 / s.dur;
+  if (p < 1) {
+    x.fillStyle = '#d6ff4b'; x.beginPath();
+    x.arc(L + (R - L) * p, y(s.f0) + (y(s.f1) - y(s.f0)) * p, 7, 0, 7); x.fill();
+  }
+}
+
+/* ---------- Controls ---------- */
+const num = v => String(+v.toFixed(2)).replace(/^0\./, '.');
+function paint() {
+  for (const b of $('slots').children) b.setAttribute('aria-pressed', b.dataset.k === slot);
+  for (const b of $('types').children) b.setAttribute('aria-pressed', b.dataset.k === s.type);
+  $('about').textContent = TYPES[s.type][1];
+  for (const [k, , lo, hi, show] of SLIDES) {
+    const i = $(k);
+    i.value = Math.log(s[k] / lo) / Math.log(hi / lo) * 1000;
+    i.setAttribute('aria-valuetext', show(s[k]));
+    $(k + 'Out').textContent = show(s[k]);
+  }
+  $('curveTitle').textContent = s.type === 'noise' ? "Filtr vaqt o'tishi bilan" : "Chastota vaqt o'tishi bilan";
+  const nums = [Math.round(s.f0), Math.round(s.f1), num(s.dur), num(s.vol)].join(', ');
+  $('code').textContent = `${slot}() { ${s.type === 'noise' ? 'this.hiss(' : `this.tone('${s.type}', `}${nums}); }`;
+  $('undo').disabled = !store[slot]; $('undo').style.opacity = store[slot] ? 1 : .45;
+  drawWave(); drawCurve();
+}
+const say = t => { $('status').textContent = t; };
+function keep(done) {
+  try { localStorage.setItem(KEY, JSON.stringify(store)); say(done); }
+  catch { say("Brauzer saqlashga ruxsat bermadi. Kod qatorini o'yinga qo'lda ko'chiring."); }
+  paint();
+}
+const button = (box, k, text, fn) => {
+  const b = document.createElement('button');
+  b.dataset.k = k; b.textContent = text; b.onclick = fn; $(box).append(b);
+};
+for (const k in SLOTS) button('slots', k, SLOTS[k][0], () => { slot = k; s = load(k); say(''); paint(); play(); });
+for (const k in TYPES) button('types', k, TYPES[k][0], () => { s.type = k; say(''); paint(); play(); });
+for (const [k, title, lo, hi] of SLIDES) {
+  const row = document.createElement('div');
+  row.className = 'slide';
+  row.innerHTML = `<label for="${k}">${title}</label><output id="${k}Out" for="${k}"></output><input type="range" id="${k}" min="0" max="1000" step="1">`;
+  $('slides').append(row);
+  $(k).oninput = e => {
+    const v = lo * (hi / lo) ** (e.target.value / 1000);
+    s[k] = Math.min(hi, Math.max(lo, k[0] === 'f' ? Math.round(v) : +v.toFixed(2)));
+    say(''); paint();
+  };
+  $(k).onchange = play;
+}
+$('play').onclick = play;
+$('use').onclick = () => { store[slot] = { ...s }; keep(`"${SLOTS[slot][0]}" ovozi o'yinga qo'yildi.`); };
+$('undo').onclick = () => { delete store[slot]; s = load(slot); keep(`"${SLOTS[slot][0]}" ovozi asliga qaytdi.`); play(); };
+addEventListener('resize', () => { drawWave(); drawCurve(); });
+paint();
+})();
+</script>
+</body>
+</html>
