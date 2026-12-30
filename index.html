@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>So'zotar</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink:#eef0ff; --dim:#9a96bd; --lime:#d6ff4b; --coral:#ff6474; --night:#0c0a1c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--ink);
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+  #corner { position: fixed; top: 12px; right: 14px; display: flex; gap: 6px; z-index: 3; }
+  #corner button { height: 36px; padding: 0 12px; border-radius: 8px; color: var(--dim); font-size: 14px; }
+  #corner button:hover { color: var(--ink); background: #ffffff14; }
+  .screen { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; overflow: auto;
+    padding: 56px 20px 24px; }
+  .screen[hidden], #corner [hidden] { display: none; }
+  .veil { background: #0c0a1cb8; }
+  #over { background: #0c0a1cd6; }
+  .box { width: min(440px, 100%); }
+  h1 { margin: 0; font-size: clamp(52px, 15vw, 92px); line-height: .95; font-weight: 800; letter-spacing: -.045em; }
+  h1 span { color: var(--lime); }
+  h2 { margin: 0 0 20px; font-size: 40px; line-height: 1.05; font-weight: 750; letter-spacing: -.03em; }
+  .lead { margin: 14px 0 28px; color: #c5c2e0; font-size: 17px; line-height: 1.5; text-wrap: pretty; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0;
+    border-top: 1px solid #ffffff1c; font-size: 16px; }
+  .row > :first-child { color: var(--dim); }
+  .row b { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .pick { display: flex; gap: 4px; }
+  .pick button { padding: 7px 14px; border-radius: 8px; color: var(--dim); }
+  .pick button:hover { color: var(--ink); }
+  .pick button[aria-pressed=true] { background: #ffffff1f; color: var(--ink); }
+  .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+  .acts button { padding: 13px 22px; border-radius: 10px; font-weight: 650; background: #ffffff17; }
+  .acts button:hover { background: #ffffff2b; }
+  .acts .main { background: var(--lime); color: #15180a; }
+  .acts .main:hover { background: #e4ff85; }
+  .keys { margin: 22px 0 0; color: var(--dim); font-size: 14px; line-height: 2; }
+  kbd { font: 600 13px "Cascadia Mono", Consolas, monospace; color: var(--ink); background: #ffffff1a;
+    padding: 3px 7px; border-radius: 5px; }
+  #record { color: var(--lime); font-weight: 650; margin: -10px 0 18px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="corner">
+  <button id="btnSound" tabindex="-1">Ovoz: yoniq</button>
+  <button id="btnPause" tabindex="-1" hidden>Pauza</button>
+</div>
+
+<section class="screen" id="menu">
+  <div class="box">
+    <h1>So'z<span>otar</span></h1>
+    <p class="lead">Sayyorani himoya qiling. So'zning birinchi harfini bosing, kema nishonga oladi. Har bir to'g'ri harf bitta o'q.</p>
+    <div class="row"><span>So'zlar</span>
+      <div class="pick" id="langs">
+        <button data-lang="en">English</button><button data-lang="uz">O'zbekcha</button>
+      </div></div>
+    <div class="row"><span>Rekord</span><b id="best">0</b></div>
+    <div class="acts"><button class="main" id="btnStart">Boshlash</button></div>
+    <p class="keys"><kbd>Enter</kbd> bomba &nbsp; <kbd>Backspace</kbd> nishonni qo'yib yuborish &nbsp; <kbd>Esc</kbd> pauza</p>
+  </div>
+</section>
+
+<section class="screen veil" id="pause" hidden>
+  <div class="box">
+    <h2>Pauza</h2>
+    <div class="acts">
+      <button class="main" id="btnResume">Davom etish</button>
+      <button id="btnRestart">Boshidan</button>
+      <button id="btnQuit">Menyu</button>
+    </div>
+    <p class="keys"><kbd>Enter</kbd> yoki <kbd>Esc</kbd> davom etish</p>
+  </div>
+</section>
+
+<section class="screen veil" id="over" hidden>
+  <div class="box">
+    <h2>Kema urildi</h2>
+    <p id="record" hidden>Yangi rekord!</p>
+    <div class="row"><span>Ball</span><b id="oScore"></b></div>
+    <div class="row"><span>To'lqin</span><b id="oWave"></b></div>
+    <div class="row"><span>Aniqlik</span><b id="oAcc"></b></div>
+    <div class="row"><span>Eng uzun seriya</span><b id="oStreak"></b></div>
+    <div class="row"><span>Tezlik</span><b id="oWpm"></b></div>
+    <div class="row"><span>Rekord</span><b id="oBest"></b></div>
+    <div class="acts">
+      <button class="main" id="btnAgain">Yana o'ynash</button>
+      <button id="btnMenu">Menyu</button>
+    </div>
+  </div>
+</section>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Words ---------- */
+const WORDS = {
+  en: {
+    short: `ant arm axe acid able angle bay bee bolt brave bread cat cup cave chalk cloud dot day dawn dust drift
+      ear egg east echo eagle fox fig fern flame frost gum gate gift grape globe hat hen hive honey horse ice ink iron
+      idea ivory jam jar jade joke jump key kite king knee knot lid leaf lamp lemon light map moon mint maple metal
+      net nut nest night north oak owl oven olive ocean pan pear pine plant pilot quiz quick quiet queen rug rain
+      rope river robin sun salt seed stone storm tea tree tide tiger torch urn unit upper urban van vine vest vivid
+      voice wax wind wolf wheat whale yak yarn yard young zoo zone zebra zinc`,
+    mid: `anchor autumn average balance blanket bicycle candle captain cottage desert diamond dolphin echoes engine
+      evening falcon feather freight garden gravity glacier hammer harvest history island insect imagine jacket jungle
+      journey kettle kitchen kingdom ladder lantern library marble meadow monster napkin nature notebook orange orchard
+      outside pepper picture pyramid quarter quality question rabbit railway rainbow saddle science silence tunnel
+      thunder triangle umbrella uniform upgrade valley village volcano window weather whisper yellow yogurt younger
+      zipper zigzag`,
+    long: `adventure atmosphere architect basketball boulevard butterfly celebration chocolate conductor dangerous
+      dictionary discovery education electricity expedition fantastic fireworks friendship generation geography
+      grasshopper helicopter horizontal happiness imagination instrument invisible journalist juxtapose kilometer
+      kindergarten knowledge landscape laboratory lighthouse microscope mountainous motorcycle navigation
+      nightingale neighborhood observatory orchestra operation parachute photograph playground quicksilver
+      quadrilateral restaurant revolution relationship satellite skyscraper submarine technology telescope
+      transparent underground university unexpected vegetable ventilation vocabulary waterfall watermelon wilderness
+      yesterday youthfulness zoological`
+  },
+  uz: {
+    short: `aka anor asal arava ayiq bola bog' baliq bahor bozor dala daryo daftar dengiz do'st eshik echki ertak
+      erkin etik fil fikr fasl fan foyda gul gap gilos gilam guruch hal havo hovli hikoya harf ip ish ilm issiq ipak
+      jon joy javob jahon jiyda kun kuz kitob kema kabutar lola limon loy lagan laylak mushuk mehr meva maktab moy
+      non nok nur narvon navo ona ota olma osmon oltin paxta pichoq pul piyoz poyezd qor qush qalam qovun quyosh
+      rang rasm rahmat raqam ruchka suv sut sabzi shamol soat tong tosh tuz tovuq tuya uy uzum uka ustoz umid
+      vaqt vatan vazn voha vazir xat xona xalq xabar xurmo yer yoz yulduz yaproq yo'l zar zina zarra ziyo zamon`,
+    mid: `archazor arqonlar atirgul barglar bodring baxtiyor chaqaloq dugona darvoza dasturxon doimiy ekinzor
+      erkinlik esdalik fazogir farzand farishta gulzor gavhar guldasta hayvonot hunarmand hamkor ixtiro ilonlar
+      imtihon jasorat jamoat jurnalist kamalak kelajak kapalak kungaboqar lochin lug'atlar lavlagi mehmon
+      musiqa mustaqil muzqaymoq novvoy nilufar natija navbahor o'rmon o'quvchi oshxona ohangdor payvand poytaxt
+      parvoz qaldirg'och qishloq qo'shiq qahramon rassom ravshan ro'mol samolyot sayyora sandiq shahar toshbaqa
+      tarvuz telefon tabiat ukalar uchuvchi unumdor varaq viloyat vodiylar xazina xaritalar xushbo'y yomg'ir
+      yong'oq yaxshilik zarafshon ziyrak zanjir`,
+    long: `avtomobillar arxeologiya bolalarcha bog'dorchilik barkamollik chempionat dengizchilar dasturlash
+      do'stlikcha ertakchilar e'tiborli elektronika fazogirlar faollashuv futbolchilar gullayotgan guruhlashish
+      hunarmandchilik hamjihatlik hayajonlanish ixtirochilar istiqbolli insonparvar jahongashta jasoratlilar
+      kutubxona kompyuterlar kelishuvchilik laboratoriyalar lug'atshunos mustaqillik mehmondo'stlik
+      muvaffaqiyat navoiyxonlik novvoyxona o'qituvchilar otashparast olimpiadalar poytaxtimiz parvozlarimiz
+      qadriyatlar qo'ziqorinlar qurilishchilar rassomchilik respublikamiz sayohatchilar samolyotsozlik
+      shifokorlar tabiatshunos tadbirkorlik tinchliksevar universitet uchrashuvlar unutilmas vatanparvar
+      velosipedchi xaritashunos xushchaqchaq yulduzlararo yaratuvchanlik zamonaviylik ziyolilarimiz`
+  }
+};
+for (const l in WORDS) for (const k in WORDS[l]) WORDS[l][k] = WORDS[l][k].trim().split(/\s+/);
+const LETTERS = { en: 'abcdefghijklmnopqrstuvwxyz', uz: 'abdefghijklmnopqrstuvxyz' };
+
+/* ---------- Helpers and saved settings ---------- */
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.random() * a.length | 0];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const fmt = n => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+const TAU = Math.PI * 2;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const SAVE = 'sozotar.v1';
+const saved = { lang: 'en', sound: true, best: { en: 0, uz: 0 } };
+try {
+  const s = JSON.parse(localStorage.getItem(SAVE) || '{}');
+  if (WORDS[s.lang]) saved.lang = s.lang;
+  if (typeof s.sound === 'boolean') saved.sound = s.sound;
+  for (const l in WORDS) saved.best[l] = Math.max(0, Number(s.best && s.best[l]) || 0);
+} catch { /* storage blocked: play without saving */ }
+const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* same */ } };
+
+/* ---------- Sound (all synthesised) ---------- */
+const audio = {
+  ctx: null, out: null, noise: null, step: 0, wait: 0,
+  start() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const c = this.ctx = new AC();
+      const comp = c.createDynamicsCompressor();
+      this.out = c.createGain();
+      this.out.connect(comp).connect(c.destination);
+      this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    this.apply();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  apply() { if (this.out) this.out.gain.value = saved.sound ? .45 : 0; },
+  env(vol, dur, attack = .003) {
+    const g = this.ctx.createGain(), t = this.ctx.currentTime;
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    g.connect(this.out);
+    return g;
+  },
+  tone(type, f0, f1, dur, vol, attack) {
+    if (!this.ctx || !saved.sound) return;
+    const o = this.ctx.createOscillator(), t = this.ctx.currentTime;
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    o.connect(this.env(vol, dur, attack));
+    o.start(t); o.stop(t + dur + .02);
+  },
+  hiss(f0, f1, dur, vol) {
+    if (!this.ctx || !saved.sound) return;
+    const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), t = this.ctx.currentTime;
+    s.buffer = this.noise; s.loop = true;
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    s.connect(f).connect(this.env(vol, dur));
+    s.start(t, Math.random()); s.stop(t + dur + .02);
+  },
+  shot() { const f = 620 * rand(.96, 1.04); this.tone('triangle', f * 2, f * .5, .09, .28); },
+  lock() { this.tone('sine', 880, 1320, .07, .16); },
+  wrong() { this.tone('square', 130, 85, .13, .14); },
+  boom(size) { this.hiss(size > 30 ? 1500 : 2600, 90, .18 + size * .012, .5); this.tone('sine', 170, 38, .16 + size * .008, .45); },
+  bomb() { this.tone('sawtooth', 70, 900, .55, .2, .02); this.hiss(5000, 80, 1.1, .6); },
+  wave() { this.tone('sine', 392, 392, .3, .2); setTimeout(() => this.tone('sine', 587, 587, .5, .2), 130); },
+  dead() { this.hiss(3500, 50, 1.6, .9); this.tone('sawtooth', 320, 28, 1.3, .35); },
+  music(dt) {
+    if (!this.ctx || !saved.sound) return;
+    if ((this.wait -= dt) > 0) return;
+    this.wait += .24;
+    if (this.wait < 0) this.wait = .24;
+    const root = [55, 55, 65.4, 49][(this.step >> 4) & 3], n = this.step++ & 15;
+    if ([0, 3, 6, 8, 11, 14].includes(n)) this.tone('triangle', root * (n === 6 || n === 14 ? 2 : 1), root, .22, .26, .01);
+    if (n % 4 === 2) this.tone('sine', root * [6, 7.13, 8, 9][(this.step >> 2) & 3], root * 6, .5, .035, .03);
+  }
+};
+
+/* ---------- Canvas and layout ---------- */
+const cv = $('c'), cx = cv.getContext('2d');
+const back = document.createElement('canvas');
+let sw = 0, sh = 0, dpr = 1, S = 1, FW = 600, FH = 900, left = 0; // field is FW x FH units, scaled by S
+const ship = { x: 300, y: 800, a: 0, kick: 0, alive: true };
+
+function resize() {
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+  const oldW = FW, oldH = FH;
+  sw = w; sh = h;
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  S = Math.min(h / 900, w / 460);
+  FH = h / S; FW = Math.min(w / S, 660);
+  left = (w - FW * S) / 2;
+  const kx = FW / oldW, ky = FH / oldH;
+  for (const list of [G.enemies, G.shots, G.parts]) for (const o of list) { o.x *= kx; o.y *= ky; }
+  ship.x = FW / 2; ship.y = FH - 118;
+  paintBack();
+  if (!running()) draw();
+}
+
+function paintBack() {
+  back.width = cv.width; back.height = cv.height;
+  const b = back.getContext('2d');
+  b.scale(dpr, dpr);
+  let g = b.createLinearGradient(0, 0, 0, sh);
+  g.addColorStop(0, '#0c0a1c'); g.addColorStop(.65, '#171234'); g.addColorStop(1, '#2d1b46');
+  b.fillStyle = g; b.fillRect(0, 0, sw, sh);
+  const m = Math.max(sw, sh);
+  for (const [x, y, r, c] of [[.2, .25, .4, '88,60,170'], [.85, .5, .45, '150,50,110'], [.55, .05, .3, '40,80,160']]) {
+    g = b.createRadialGradient(sw * x, sh * y, 0, sw * x, sh * y, m * r);
+    g.addColorStop(0, `rgba(${c},.2)`); g.addColorStop(1, `rgba(${c},0)`);
+    b.fillStyle = g; b.fillRect(0, 0, sw, sh);
+  }
+  b.fillStyle = '#fff';
+  for (let i = 0; i < sw * sh / 5000; i++) {
+    b.globalAlpha = rand(.08, .4);
+    b.fillRect(Math.random() * sw, Math.random() * sh, 1.2, 1.2);
+  }
+  b.globalAlpha = 1;
+  // The planet being defended
+  const R = Math.max(sw * 1.8, 2600 * S), py = sh - 72 * S + R;
+  g = b.createRadialGradient(sw / 2, py, R - 4, sw / 2, py, R + 80 * S);
+  g.addColorStop(0, 'rgba(255,150,110,.55)'); g.addColorStop(.25, 'rgba(255,110,120,.16)'); g.addColorStop(1, 'rgba(255,110,120,0)');
+  b.fillStyle = g; b.beginPath(); b.arc(sw / 2, py, R + 80 * S, 0, TAU); b.fill();
+  g = b.createLinearGradient(0, py - R, 0, sh);
+  g.addColorStop(0, '#4a2748'); g.addColorStop(1, '#170e26');
+  b.fillStyle = g; b.beginPath(); b.arc(sw / 2, py, R, 0, TAU); b.fill();
+  b.strokeStyle = '#ffb08a'; b.lineWidth = 1.5; b.stroke();
+}
+
+const stars = Array.from({ length: 80 }, () => ({ x: Math.random(), y: Math.random(), z: rand(.2, 1) }));
+
+/* Glow sprites are painted once; shadowBlur every frame would be slow. */
+const glow = {};
+for (const [k, c] of Object.entries({ coral: '255,100,116', violet: '180,140,255', amber: '255,190,80', lime: '214,255,75', ice: '190,225,255' })) {
+  const g = glow[k] = document.createElement('canvas');
+  g.width = g.height = 64;
+  const q = g.getContext('2d'), r = q.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, `rgba(${c},.9)`); r.addColorStop(.3, `rgba(${c},.35)`); r.addColorStop(1, `rgba(${c},0)`);
+  q.fillStyle = r; q.fillRect(0, 0, 64, 64);
+}
+function shine(kind, x, y, r, a) {
+  cx.globalAlpha = a;
+  cx.drawImage(glow[kind], x - r, y - r, r * 2, r * 2);
+  cx.globalAlpha = 1;
+}
+
+const poly = pts => { const p = new Path2D(); pts.forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); p.closePath(); return p; };
+const mirror = half => half.concat(half.slice().reverse().map(([x, y]) => [-x, y]));
+const star = (n, r1, r2) => poly(Array.from({ length: n * 2 }, (_, i) => {
+  const a = i * Math.PI / n, r = i % 2 ? r2 : r1; return [Math.sin(a) * r, -Math.cos(a) * r];
+}));
+const TYPES = {
+  drone:   { r: 13, speed: 1,    glow: 'coral',  fill: '#5a1d35', line: '#ff6474', spin: 1.6, path: star(3, 15, 5.5) },
+  gunner:  { r: 24, speed: .58,  glow: 'violet', fill: '#36265f', line: '#b48cff', spin: 0,
+             path: poly(mirror([[4, 26], [9, 8], [27, 16], [30, -8], [14, -14], [6, -22]])) },
+  carrier: { r: 38, speed: .42,  glow: 'amber',  fill: '#57351c', line: '#ffbe50', spin: 0,
+             path: poly(mirror([[10, 36], [16, 20], [38, 28], [46, 0], [34, -24], [12, -34]])) },
+  spark:   { r: 7,  speed: 1.75, glow: 'amber',  fill: '#fff0c4', line: '#ffbe50', spin: 5, path: star(4, 9, 3.5) }
+};
+const SHIP = poly(mirror([[0, -26], [6, -6], [22, 14], [20, 19], [7, 13], [5, 19]]));
+
+/* ---------- Game state ---------- */
+const G = { state: 'menu', enemies: [], shots: [], parts: [], rings: [] };
+const running = () => G.state === 'play' || G.state === 'dying';
+const live = e => e.word.length > 0;
+const RANKS = [0, 20, 50, 100, 200];
+const mult = () => RANKS.filter(n => G.streak >= n).length;
+
+function reset() {
+  Object.assign(G, { enemies: [], shots: [], parts: [], rings: [], queue: [], target: null, wave: 0, spawnIn: 0,
+    banner: 0, score: 0, streak: 0, longest: 0, hits: 0, misses: 0, bombs: 3, time: 0, shake: 0, wrong: 0, deadFor: 0 });
+  ship.alive = true; ship.a = 0; ship.kick = 0;
+}
+
+function show(state) {
+  G.state = state;
+  $('menu').hidden = state !== 'menu';
+  $('pause').hidden = state !== 'pause';
+  $('over').hidden = state !== 'over';
+  $('btnPause').hidden = state !== 'play';
+  document.activeElement && document.activeElement.blur();
+  if (state === 'menu') paintMenu();
+}
+function paintMenu() {
+  $('best').textContent = fmt(saved.best[saved.lang]);
+  for (const b of $('langs').children) b.setAttribute('aria-pressed', b.dataset.lang === saved.lang);
+}
+function startGame() { audio.start(); reset(); show('play'); nextWave(); }
+function pauseGame() { if (G.state === 'play') { show('pause'); draw(); } }
+function resumeGame() { if (G.state === 'pause') { audio.start(); show('play'); } }
+function toMenu() { reset(); show('menu'); draw(); }
+
+function nextWave() {
+  const n = ++G.wave, q = [];
+  const add = (type, count) => { while (count-- > 0) q.push(type); };
+  add('drone', Math.min(3 + n, 22));
+  if (n >= 3) add('gunner', Math.min(Math.floor(n / 3), 6));
+  if (n >= 5) add('carrier', Math.min(Math.floor((n - 2) / 3), 4));
+  for (let i = q.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [q[i], q[j]] = [q[j], q[i]]; }
+  G.queue = q; G.banner = 1.9; G.spawnIn = 1.3;
+  if (n > 1 && n % 5 === 1) G.bombs = Math.min(3, G.bombs + 1);
+  audio.wave();
+}
+const pace = () => Math.min(34 + (G.wave - 1) * 2, 82);
+
+/* Every word on screen starts with a different letter, so the first key is never ambiguous. */
+function freeWord(kind) {
+  const used = new Set(G.enemies.filter(live).map(e => e.word[0]));
+  const pool = (kind === 'spark' ? [...LETTERS[saved.lang]] : WORDS[saved.lang][kind]).filter(w => !used.has(w[0]));
+  return pool.length ? pick(pool) : null;
+}
+
+function spawn(type, x, y) {
+  const midChance = Math.min(.6, (G.wave - 2) * .08);
+  const kind = type === 'spark' ? 'spark' : type === 'carrier' ? 'long'
+    : type === 'gunner' ? (Math.random() < .3 ? 'long' : 'mid')
+    : y === undefined && Math.random() < midChance ? 'mid' : 'short';
+  const word = freeWord(kind);
+  if (!word) return false;
+  const T = TYPES[type];
+  G.enemies.push({ type, T, word, full: word.length, hp: word.length,
+    x: x ?? rand(60, FW - 60), y: y ?? -T.r - 10, off: rand(-.42, .42) * FW,
+    speed: pace() * T.speed * rand(.92, 1.08), kick: 0, flash: 0, rot: rand(0, TAU), act: rand(2.5, 4), vx: 0 });
+  return true;
+}
+
+/* ---------- Typing ---------- */
+function typeChar(ch) {
+  let t = G.target;
+  if (!t) {
+    const list = G.enemies.filter(live);
+    if (!list.length) return;
+    t = list.filter(e => e.word[0] === ch && e.y > -e.T.r)
+      .sort((a, b) => Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y))[0];
+    if (t) { G.target = t; if (t.word.length > 1) audio.lock(); }
+  }
+  if (!t || t.word[0] !== ch) {
+    G.misses++; G.streak = 0; G.wrong = .25; audio.wrong();
+    return;
+  }
+  t.word = t.word.slice(1);
+  G.hits++; G.streak++;
+  G.longest = Math.max(G.longest, G.streak);
+  G.score += mult();
+  ship.a = Math.atan2(t.x - ship.x, ship.y - t.y);
+  ship.kick = 6;
+  G.shots.push({ x: ship.x + Math.sin(ship.a) * 26, y: ship.y - Math.cos(ship.a) * 26, a: ship.a, t });
+  audio.shot();
+  if (!t.word) { G.score += t.full * 5 * mult(); G.target = null; }
+}
+
+function bomb() {
+  if (G.state !== 'play' || G.bombs < 1) return;
+  G.bombs--; G.target = null; G.shake = 14;
+  G.rings.push({ r: 20, max: Math.hypot(FW, FH) });
+  audio.bomb();
+}
+
+function burst(x, y, n, colour, force) {
+  for (let i = 0; i < n && G.parts.length < 420; i++) {
+    const a = rand(0, TAU), v = rand(.15, 1) * force, life = rand(.25, .8);
+    G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, c: colour, w: rand(1.2, 3) });
+  }
+}
+function destroy(e) {
+  e.gone = true; e.word = '';
+  if (G.target === e) G.target = null;
+  burst(e.x, e.y, 10 + e.T.r, e.T.line, 130 + e.T.r * 5);
+  G.rings.push({ x: e.x, y: e.y, r: 4, max: e.T.r * 2.6, small: true });
+  G.shake = Math.max(G.shake, e.T.r / 5);
+  audio.boom(e.T.r);
+}
+function crash() {
+  ship.alive = false; G.target = null; G.shake = 22; G.deadFor = 0;
+  burst(ship.x, ship.y, 90, '#dcecff', 420); burst(ship.x, ship.y, 60, '#ff9a6e', 260);
+  audio.dead();
+  show('dying');
+}
+function finish() {
+  const total = G.hits + G.misses, old = saved.best[saved.lang];
+  const record = G.score > old;
+  if (record) { saved.best[saved.lang] = G.score; persist(); }
+  $('record').hidden = !record;
+  $('oScore').textContent = fmt(G.score);
+  $('oWave').textContent = G.wave;
+  $('oAcc').textContent = total ? (G.hits / total * 100).toFixed(1) + '%' : '—';
+  $('oStreak').textContent = G.longest;
+  $('oWpm').textContent = (G.time > 3 ? Math.round(G.hits / 5 / (G.time / 60)) : 0) + " so'z/daq";
+  $('oBest').textContent = fmt(saved.best[saved.lang]);
+  overAt = performance.now();
+  show('over');
+}
+let overAt = 0;
+
+/* ---------- Update ---------- */
+function update(dt) {
+  if (G.state === 'dying') { G.deadFor += dt; if (G.deadFor > 1.7) return finish(); }
+  const playing = G.state === 'play';
+  if (playing) audio.music(dt);
+  G.banner -= dt; G.wrong -= dt;
+  G.shake = Math.max(0, G.shake - dt * 32);
+  ship.kick *= Math.exp(-dt * 16);
+  if (G.target) {
+    const want = Math.atan2(G.target.x - ship.x, ship.y - G.target.y);
+    ship.a += (want - ship.a) * Math.min(1, dt * 14);
+  } else ship.a *= Math.exp(-dt * 3);
+
+  if (playing) {
+    if (G.enemies.length) G.time += dt;
+    if (G.queue.length && (G.spawnIn -= dt) <= 0 && G.enemies.length < 14) {
+      if (spawn(G.queue[0])) G.queue.shift();
+      G.spawnIn = Math.max(.6, 1.85 - G.wave * .05) * rand(.75, 1.2);
+    }
+    if (!G.queue.length && !G.enemies.length) nextWave();
+  }
+
+  const list = G.enemies;
+  for (const e of list) {
+    e.flash -= dt; e.rot += e.T.spin * dt;
+    e.kick *= Math.exp(-dt * 9);
+    const near = e.y > FH * .58 || e.type === 'spark';
+    const tx = near ? ship.x : ship.x + e.off, dx = tx - e.x, dy = ship.y - e.y, d = Math.hypot(dx, dy) || 1;
+    e.vx += (dx / d * e.speed - e.vx) * Math.min(1, dt * (near ? 5 : 1.2));
+    e.x += e.vx * dt;
+    e.y += (dy / d * e.speed - e.kick) * dt;
+    if (!playing || !live(e)) continue;
+    if (d < 15 + e.T.r * .75 && near) { crash(); break; }
+    if ((e.type === 'gunner' || e.type === 'carrier') && e.y > 40 && e.y < FH * .55 && (e.act -= dt) <= 0) {
+      if (e.type === 'gunner') { e.act = rand(4.2, 6.5); spawn('spark', e.x, e.y + 26); }
+      else { e.act = rand(6, 8); for (const s of [-1, 1]) if (list.length < 16) spawn('drone', clamp(e.x + s * 44, 30, FW - 30), e.y + 12); }
+    }
+  }
+  // Keep word labels from sitting on top of each other
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i], b = list[j], ay = a.y + a.T.r, by = b.y + b.T.r;
+    const need = (a.word.length + b.word.length) * 6.2 + 26, gap = b.x - a.x;
+    if (Math.abs(ay - by) < 32 && Math.abs(gap) < need && Math.min(a.y, b.y) < FH * .72) {
+      const push = (gap < 0 ? -1 : 1) * 46 * dt;
+      a.x -= push; b.x += push;
+    }
+  }
+  for (const e of list) e.x = clamp(e.x, 24, FW - 24);
+
+  for (const s of G.shots) {
+    if (s.t.gone) { s.gone = true; continue; }
+    const dx = s.t.x - s.x, dy = s.t.y - s.y, d = Math.hypot(dx, dy), step = 1700 * dt;
+    s.a = Math.atan2(dx, -dy);
+    if (d <= step + s.t.T.r * .5) {
+      s.gone = true;
+      const e = s.t;
+      e.hp--; e.flash = .09; e.kick = Math.min(e.kick + 65, 150);
+      burst(s.x + dx * .8, s.y + dy * .8, 4, '#d6ff4b', 150);
+      if (e.hp <= 0) destroy(e);
+    } else { s.x += dx / d * step; s.y += dy / d * step; }
+  }
+  for (const r of G.rings) {
+    r.r += (r.small ? r.max * 3.4 : 1150) * dt;
+    if (!r.small) for (const e of G.enemies)
+      if (!e.gone && Math.hypot(e.x - ship.x, e.y - ship.y) < r.r) destroy(e);
+  }
+  const drag = Math.exp(-dt * 2.4);
+  for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= drag; p.vy *= drag; }
+  G.enemies = G.enemies.filter(e => !e.gone);
+  G.shots = G.shots.filter(s => !s.gone);
+  G.rings = G.rings.filter(r => r.r < r.max);
+  G.parts = G.parts.filter(p => p.life > 0);
+}
+
+/* ---------- Draw ---------- */
+const MONO = '"Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace';
+const SANS = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+let clock = 0;
+
+function draw() {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+  cx.drawImage(back, 0, 0);
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.fillStyle = '#fff';
+  for (const s of stars) {
+    const y = ((s.y + clock * s.z * .03) % 1) * (sh - 70 * S);
+    cx.globalAlpha = s.z * .55;
+    cx.fillRect(s.x * sw, y, 1.6 * s.z, 2 + 5 * s.z);
+  }
+  cx.globalAlpha = 1;
+  if (G.state === 'menu') return;
+
+  const k = calm ? 0 : G.shake || 0;
+  cx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (left + rand(-k, k) * S * .5), dpr * rand(-k, k) * S * .5);
+  cx.lineJoin = 'round'; cx.lineCap = 'round';
+
+  cx.globalCompositeOperation = 'lighter';
+  for (const e of G.enemies) shine(e.T.glow, e.x, e.y, e.T.r * 2.6, .5);
+  if (ship.alive) shine('ice', ship.x, ship.y, 60, .4);
+  cx.globalCompositeOperation = 'source-over';
+
+  if (G.target) {
+    cx.strokeStyle = '#d6ff4b'; cx.lineWidth = 1; cx.globalAlpha = .22;
+    cx.beginPath(); cx.moveTo(ship.x, ship.y - 20); cx.lineTo(G.target.x, G.target.y); cx.stroke();
+    cx.globalAlpha = 1;
+  }
+  for (const e of G.enemies) {
+    cx.save(); cx.translate(e.x, e.y);
+    cx.rotate(e.T.spin ? e.rot : clamp(-e.vx * .004, -.3, .3));
+    cx.fillStyle = e.flash > 0 ? '#fff' : e.T.fill; cx.strokeStyle = e.T.line; cx.lineWidth = 2;
+    cx.fill(e.T.path); cx.stroke(e.T.path);
+    if (e.T.r > 20) {
+      cx.beginPath(); cx.arc(0, 0, e.T.r * .24, 0, TAU);
+      cx.fillStyle = e.T.line; cx.globalAlpha = .55 + .45 * Math.sin(e.rot + clock * 5); cx.fill();
+    }
+    cx.restore();
+  }
+  if (ship.alive) {
+    cx.save(); cx.translate(ship.x, ship.y); cx.rotate(ship.a); cx.translate(0, ship.kick);
+    cx.fillStyle = '#ff9a6e'; cx.beginPath();
+    cx.moveTo(-5, 16); cx.lineTo(0, 30 + Math.sin(clock * 40) * 5); cx.lineTo(5, 16); cx.fill();
+    cx.fillStyle = '#26345c'; cx.strokeStyle = '#dcecff'; cx.lineWidth = 2;
+    cx.fill(SHIP); cx.stroke(SHIP);
+    cx.fillStyle = '#d6ff4b'; cx.beginPath(); cx.ellipse(0, -5, 2.6, 6, 0, 0, TAU); cx.fill();
+    cx.restore();
+  }
+
+  cx.globalCompositeOperation = 'lighter';
+  cx.strokeStyle = '#d6ff4b'; cx.lineWidth = 3.5;
+  cx.beginPath();
+  for (const s of G.shots) { cx.moveTo(s.x, s.y); cx.lineTo(s.x - Math.sin(s.a) * 22, s.y + Math.cos(s.a) * 22); }
+  cx.stroke();
+  for (const s of G.shots) shine('lime', s.x, s.y, 18, .8);
+  for (const p of G.parts) {
+    cx.globalAlpha = p.life / p.max; cx.strokeStyle = p.c; cx.lineWidth = p.w;
+    cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x - p.vx * .035, p.y - p.vy * .035); cx.stroke();
+  }
+  for (const r of G.rings) {
+    const a = 1 - r.r / r.max;
+    cx.globalAlpha = a; cx.strokeStyle = r.small ? '#ffd9b0' : '#dcecff'; cx.lineWidth = r.small ? 2 : 4 + 26 * a;
+    cx.beginPath(); cx.arc(r.small ? r.x : ship.x, r.small ? r.y : ship.y, r.r, 0, TAU); cx.stroke();
+  }
+  cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+
+  if (G.state === 'over') return; // keep the results readable
+  // Words: the one being typed goes on top
+  cx.textBaseline = 'middle';
+  for (const e of G.enemies) if (live(e) && e !== G.target) label(e, false);
+  if (G.target) label(G.target, true);
+
+  hud();
+}
+
+function label(e, on) {
+  cx.font = `600 ${on ? 23 : 20}px ${MONO}`;
+  cx.textAlign = 'center';
+  const w = cx.measureText(e.word).width + 14, h = on ? 32 : 28;
+  const x = clamp(e.x, w / 2 + 2, FW - w / 2 - 2), y = e.y + e.T.r + 20;
+  cx.fillStyle = on ? 'rgba(9,7,20,.94)' : 'rgba(9,7,20,.74)';
+  cx.beginPath(); cx.roundRect(x - w / 2, y - h / 2, w, h, 6); cx.fill();
+  if (on) { cx.strokeStyle = G.wrong > 0 ? '#ff6474' : '#d6ff4b'; cx.lineWidth = 1.5; cx.stroke(); }
+  cx.fillStyle = !on ? '#f1f0ff' : G.wrong > 0 ? '#ff6474' : '#d6ff4b';
+  cx.fillText(e.word, x, y + 1);
+}
+
+function hud() {
+  const y = FH - 30;
+  cx.textAlign = 'left';
+  cx.fillStyle = '#eef0ff'; cx.font = `700 30px ${SANS}`;
+  cx.fillText(fmt(G.score), 18, y);
+  cx.font = `500 16px ${SANS}`; cx.fillStyle = G.streak >= 20 ? '#d6ff4b' : '#b5b0d6';
+  cx.fillText(`×${mult()}   seriya ${G.streak}`, 18, y - 48);
+  cx.textAlign = 'right';
+  cx.fillStyle = '#eef0ff'; cx.font = `700 22px ${SANS}`;
+  cx.fillText(`${G.wave}-to'lqin`, FW - 18, y);
+  for (let i = 0; i < 3; i++) {
+    cx.beginPath(); cx.arc(FW - 26 - i * 24, y - 48, 8, 0, TAU);
+    cx.strokeStyle = '#dcecff'; cx.lineWidth = 1.5; cx.globalAlpha = i < G.bombs ? 1 : .3; cx.stroke();
+    if (i < G.bombs) { cx.fillStyle = '#9fc6ff'; cx.fill(); }
+  }
+  cx.globalAlpha = 1;
+  cx.font = `500 16px ${SANS}`; cx.fillStyle = '#b5b0d6';
+  cx.fillText('Enter', FW - 94, y - 48);
+  if (G.banner > 0 && G.state === 'play') {
+    cx.globalAlpha = clamp(Math.min(G.banner, 1.9 - G.banner) * 4, 0, 1);
+    cx.textAlign = 'center'; cx.fillStyle = '#eef0ff'; cx.font = `800 58px ${SANS}`;
+    cx.fillText(`${G.wave}-to'lqin`, FW / 2, FH * .4);
+    cx.globalAlpha = 1;
+  }
+}
+
+/* ---------- Loop and input ---------- */
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, .05);
+  last = now;
+  if (G.state === 'pause') return;
+  clock += dt;
+  if (running()) update(G.state === 'dying' ? dt * .6 : dt);
+  draw();
+}
+
+function charOf(e) {
+  const k = e.key.toLowerCase();
+  if (/^[a-z]$/.test(k)) return k;
+  if (/^['`‘’ʻʼ]$/.test(k)) return "'";
+  // Another keyboard layout is on (e.g. Cyrillic): use the physical key
+  if (/^Key[A-Z]$/.test(e.code)) return e.code[3].toLowerCase();
+  if (e.code === 'Quote') return "'";
+  return '';
+}
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (G.state === 'play') {
+    if (e.key === 'Tab') return;
+    const ch = charOf(e);
+    if (ch || ['Enter', 'Backspace', 'Escape', ' ', '/'].includes(e.key)) e.preventDefault();
+    if (e.repeat) return;
+    if (e.key === 'Enter') bomb();
+    else if (e.key === 'Escape') pauseGame();
+    else if (e.key === 'Backspace') G.target = null;
+    else if (ch) typeChar(ch);
+    return;
+  }
+  if (e.repeat) { if (e.key === 'Enter') e.preventDefault(); return; }
+  if (G.state === 'pause' && e.key === 'Escape') return resumeGame();
+  if (e.key !== 'Enter' || (e.target.closest && e.target.closest('button'))) return;
+  e.preventDefault();
+  if (G.state === 'menu') startGame();
+  else if (G.state === 'pause') resumeGame();
+  else if (G.state === 'over' && performance.now() - overAt > 500) startGame();
+});
+addEventListener('blur', pauseGame);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+addEventListener('resize', resize);
+
+$('btnStart').onclick = $('btnAgain').onclick = $('btnRestart').onclick = startGame;
+$('btnResume').onclick = resumeGame;
+$('btnPause').onclick = pauseGame;
+$('btnQuit').onclick = $('btnMenu').onclick = toMenu;
+$('langs').onclick = e => { const l = e.target.dataset.lang; if (l) { saved.lang = l; persist(); paintMenu(); } };
+const paintSound = () => { $('btnSound').textContent = saved.sound ? 'Ovoz: yoniq' : "Ovoz: o'chiq"; };
+$('btnSound').onclick = e => { saved.sound = !saved.sound; persist(); paintSound(); audio.apply(); e.currentTarget.blur(); };
+
+if (location.hash === '#debug') window.game = { G, ship, update, draw, spawn, WORDS };
+reset(); resize(); paintSound(); show('menu');
+requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>
